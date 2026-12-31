@@ -6,8 +6,12 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.opensource.ai.AiAnalysis;
+import com.opensource.ai.AiIssueAnalyzer;
 import com.opensource.entity.GitHubIssue;
 import com.opensource.entity.GitHubIssueItem;
+import com.opensource.entity.Label;
+import com.opensource.entity.MatchedIssue;
 import com.opensource.entity.SavedIssue;
 import com.opensource.service.DifficultyService;
 import com.opensource.service.GitHubService;
@@ -19,13 +23,30 @@ public class IssueController {
 	private final GitHubService gitHubService;
 	private final DifficultyService difficultyService;
 	private final IssueStorageService storageService;
+	private final AiIssueAnalyzer aiAnalyzer;
 
 	public IssueController(GitHubService gitHubService,
 	                       DifficultyService difficultyService,
-	                       IssueStorageService storageService) {
+	                       IssueStorageService storageService,
+	                       AiIssueAnalyzer aiAnalyzer) {
 	    this.gitHubService = gitHubService;
 	    this.difficultyService = difficultyService;
 	    this.storageService = storageService;
+	    this.aiAnalyzer = aiAnalyzer;
+	}
+	
+	@GetMapping("/match-skills")
+	public List<MatchedIssue> matchSkills(@RequestParam List<String> skills,
+	                                      @RequestParam(defaultValue = "beginner") String level) {
+	    return storageService.matchBySkills(skills, level);
+	}
+	
+	@GetMapping("/sync-ai")
+	public String syncWithAi(@RequestParam(defaultValue = "java") String language,
+	                         @RequestParam(defaultValue = "3") int limit) {
+	    int safeLimit = Math.min(limit, 5);   // AI slow aahe, mhanun max 5
+	    int count = storageService.sync(language, safeLimit, true);
+	    return count + " navin issues save zale (AI sahit)";
 	}
 
 	

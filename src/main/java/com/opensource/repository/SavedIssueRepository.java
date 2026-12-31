@@ -12,4 +12,6 @@ public interface SavedIssueRepository extends JpaRepository<SavedIssue, Long> {
             List<String> languages, List<String> difficulties);
     
     List<SavedIssue> findByTitleContainingIgnoreCase(String keyword);
+    
+    List<SavedIssue> findByDifficultyIn(List<String> difficulties);
 }
