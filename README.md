@@ -1,73 +1,143 @@
 # Open-Source Issue Triage Helper
 
-A Spring Boot service that helps beginners find open-source issues they can actually solve.
-It pulls "good first issue" tickets from GitHub, scores each one as **Easy / Medium / Hard**,
-stores them in a database, and matches them to a user's languages and experience level.
+A Java Spring Boot application that helps beginners find open-source GitHub issues based on their skills and experience.
 
-## The problem
+The application fetches beginner-friendly issues from GitHub, evaluates their difficulty, stores them in a database, and recommends suitable issues to developers.
 
-GitHub has hundreds of thousands of "good first issues", but they are not equal.
-A beginner cannot tell which one is a 20-minute docs fix and which one needs a deep
-understanding of the codebase, so many give up before their first contribution.
+## Problem Statement
+
+Finding the right issue for a first open-source contribution can be challenging.
+
+GitHub has thousands of open issues, but not all of them are suitable for beginners. Some require only a small documentation change, while others need a good understanding of the codebase.
+
+Beginners may find it difficult to identify which issues match their current skills.
+
+This application helps solve that problem by analyzing issues and recommending tasks based on programming languages and experience levels.
 
 ## Features
 
-- Fetches issues from the GitHub Search API (with optional token for higher rate limits)
-- Rule-based difficulty scoring from description length, comment count and maintainer labels
-- Stores issues in a database and skips duplicates
-- Background job that refreshes issues for configured languages every night
-- Matching endpoint: filter by languages and experience level, least-discussed issues first
-- Keyword search over issue titles
-- Unit tests for the scoring logic
+- Fetches open issues from GitHub using the GitHub Search API.
+- Analyzes issue difficulty and classifies issues as Easy, Medium, or Hard.
+- Uses issue descriptions, comment counts, and maintainer labels for difficulty scoring.
+- Stores issues in a database and avoids duplicate records.
+- Automatically refreshes issues for configured languages every night.
+- Recommends issues based on programming languages and experience levels.
+- Prioritizes issues with fewer comments.
+- Supports keyword-based searches on issue titles.
+- Includes unit tests for difficulty scoring.
 
-## How it works
+## How It Works
 
+```text
+                    GitHub API
+                         |
+                         v
+                    GitHubService
+                         |
+                         v
+                  DifficultyService
+                         |
+                         v
+                IssueStorageService
+                         |
+                         v
+                     Database
+                         ^
+                         |
+                  Nightly Scheduler
+
+
+                 Browser / Client
+                         |
+                         v
+                   IssueController
+                         |
+             +-----------+-----------+
+             |           |           |
+           /match      /search     /saved
 ```
-GitHub API --> GitHubService --> DifficultyService --> IssueStorageService --> Database
-                                                              ^
-Scheduler (nightly) -----------------------------------------+
-                                                              |
-Browser / client --> IssueController --> /match, /search, /saved
-```
 
-## Tech stack
+## Technology Stack
 
-- Java 17, Spring Boot, Spring Web (`RestClient`), Spring Data JPA
-- H2 (file database for local development)
-- JUnit 5 and AssertJ
+| Technology | Purpose |
+|---|---|
+| Java 17 | Backend development |
+| Spring Boot | Application framework |
+| Spring Web (RestClient) | External API integration |
+| Spring Data JPA | Database operations |
+| H2 Database | Local data storage |
+| Maven | Dependency management |
+| JUnit 5 | Unit testing |
+| AssertJ | Test assertions |
+
+## Getting Started
+
+### Prerequisites
+
+Make sure you have the following installed:
+
+- Java 17 or later
 - Maven
+- Git
 
-## Getting started
-
-Prerequisites: Java 17+ and Maven.
+### 1. Clone the Repository
 
 ```bash
 git clone <your-repo-url>
 cd <project-folder>
+```
 
-# Optional but recommended: a read-only GitHub token raises the search limit from 10 to 30 requests/minute
+### 2. Configure GitHub Token (Optional)
+
+A GitHub personal access token helps increase the GitHub API request limit.
+
+Set the environment variable:
+
+```bash
 export GITHUB_TOKEN=your_token_here
+```
 
+For Windows PowerShell:
+
+```powershell
+$env:GITHUB_TOKEN="your_token_here"
+```
+
+### 3. Run the Application
+
+```bash
 ./mvnw spring-boot:run
 ```
 
-The app starts on `http://localhost:8080`.
+For Windows:
 
-## API
-
-| Endpoint | Description |
-|---|---|
-| `GET /sync?language=java&limit=10` | Fetch issues from GitHub, score them and save new ones |
-| `GET /saved` | List all saved issues |
-| `GET /match?languages=java,python&level=beginner` | Matching issues; `level` is `beginner`, `intermediate` or `advanced` |
-| `GET /search?keyword=docs` | Search saved issues by title keyword |
-| `GET /triage?language=java&limit=10` | Live fetch with difficulty, nothing saved |
-
-Example:
-
+```powershell
+.\mvnw.cmd spring-boot:run
 ```
+
+The application will start at:
+
+`http://localhost:8080`
+
+## API Endpoints
+
+| Method | Endpoint | Description |
+|---|---|---|
+| GET | `/sync?language=java&limit=10` | Fetch, analyze, and save new GitHub issues |
+| GET | `/saved` | Retrieve all saved issues |
+| GET | `/match?languages=java,python&level=beginner` | Find issues based on skills and experience |
+| GET | `/search?keyword=docs` | Search saved issues by title |
+| GET | `/triage?language=java&limit=10` | Fetch and analyze issues without saving them |
+
+### Example Request
+
+Find beginner-friendly Java issues:
+
+```http
 GET /match?languages=java&level=beginner
 ```
+
+### Example Response
 
 ```json
 [
@@ -82,36 +152,56 @@ GET /match?languages=java&level=beginner
 ]
 ```
 
-## How difficulty is scored
+## Difficulty Scoring
 
-| Signal | Score |
+The application uses a rule-based approach to estimate issue difficulty.
+
+| Condition | Score |
+|---|---:|
+| Description has 2,000 or more characters | +2 |
+| Description has 600 or more characters | +1 |
+| Issue has 5 or more comments | +2 |
+| Issue has 2–4 comments | +1 |
+| Contains labels such as `easy`, `beginner`, or `size/s` | -1 |
+
+### Difficulty Classification
+
+| Total Score | Difficulty |
 |---|---|
-| Description 2000+ characters | +2 |
-| Description 600+ characters | +1 |
-| 5+ comments | +2 |
-| 2-4 comments | +1 |
-| Label like `easy`, `beginner`, `size/s` | -1 |
+| 0–1 | Easy |
+| 2 | Medium |
+| 3 or more | Hard |
 
-Score 0-1 = **Easy**, 2 = **Medium**, 3+ = **Hard**.
-This is a simple heuristic that I tuned against real GitHub data.
+These scores provide a simple estimate of the effort required to solve an issue. They are not a guarantee of actual difficulty.
 
-## Tests
+## Running Tests
+
+To execute the unit tests:
 
 ```bash
 ./mvnw test
 ```
 
-## Future work
+## Future Improvements
 
-- Search issue descriptions, not just titles
-- Match on frameworks and topics, not only language
-- PostgreSQL instead of H2
-- A simple web frontend
-- Docker image and deployment
-- `POST` for `/sync`, plus pagination on `/saved`
+- Add search support for issue descriptions.
+- Support frameworks and technologies in issue matching.
+- Migrate from H2 to PostgreSQL.
+- Develop a simple web frontend.
+- Add Docker support and deployment.
+- Introduce pagination for saved issues.
+- Change the `/sync` endpoint from GET to POST.
 
-## What I learned
+## Learning Outcomes
 
-Layered Spring Boot design (controller, service, repository), consuming a REST API with
-JSON mapping, JPA and derived queries, scheduled jobs, handling API rate limits and secrets,
-and unit testing.
+This project provides practical experience with:
+
+- Java and Spring Boot application development.
+- Layered architecture using controllers, services, and repositories.
+- Integrating external REST APIs.
+- Mapping JSON responses to Java objects.
+- Database operations using Spring Data JPA.
+- Writing custom database queries.
+- Scheduling background jobs.
+- Managing API rate limits and environment variables.
+- Writing and running unit tests.
